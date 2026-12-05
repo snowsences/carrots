@@ -18,7 +18,7 @@ export function normalizeRefugeVisit(raw){
 export const guideVisits=(visits,guideId)=>[...visits.values()].filter(v=>v.guideId===guideId).sort((a,b)=>b.date.localeCompare(a.date)||b.time.localeCompare(a.time)||b.createdAt-a.createdAt);
 export const visitsForSpecies=(visits,speciesId)=>visits.filter(v=>v.sightings.some(s=>s.speciesId===speciesId));
 export function monthlyObservations(visits,speciesId){
- return Array.from({length:12},(_,m)=>{const group=visits.filter(v=>Number(v.date.slice(5,7))===m+1),positive=visitsForSpecies(group,speciesId),eligible=group.filter(v=>v.complete||v.sightings.some(s=>s.speciesId===speciesId));return {visits:group.length,observed:positive.length,eligible:eligible.length,rate:eligible.length?positive.length/eligible.length:null};});
+ return Array.from({length:12},(_,m)=>{const group=visits.filter(v=>Number(v.date.slice(5,7))===m+1),positive=visitsForSpecies(group,speciesId),eligible=group.filter(v=>v.complete),completeObserved=visitsForSpecies(eligible,speciesId).length;return {visits:group.length,observed:positive.length,eligible:eligible.length,completeObserved,rate:eligible.length?completeObserved/eligible.length:null};});
 }
 export function refugeStats(visits,year){const ids=new Set(visits.flatMap(v=>v.sightings.map(s=>s.speciesId))),annual=visits.filter(v=>v.date.startsWith(String(year)+'-'));return {visits:visits.length,species:ids.size,annualVisits:annual.length,annualSpecies:new Set(annual.flatMap(v=>v.sightings.map(s=>s.speciesId))).size};}
 // Broad seasonal guidance from USFWS, not invented numerical probabilities.
@@ -31,4 +31,19 @@ export function seasonalHint(species,month){
  if(species.group==='Birds'&&spring&&/swallow|warbler/.test(name))return 'Spring migration season: watch for arriving birds.';
  return '';
 }
-export function refugeRecommendations(species,visits,month){return species.map(s=>{const stats=monthlyObservations(visits,s.id)[month-1],hint=seasonalHint(s,month),personal=stats.observed>=2&&stats.eligible>=3&&stats.rate>=0.3;return {species:s,stats,hint,personal,score:(personal?4+stats.rate:0)+(hint?2:0)+(/sandhill crane|tundra swan/i.test(s.name)&&hint?1:0)};}).filter(r=>r.score>0).sort((a,b)=>b.score-a.score||a.species.name.localeCompare(b.species.name));}
+export function refugeRecommendations(species,visits,month){return species.map(s=>{const stats=monthlyObservations(visits,s.id)[month-1],hint=seasonalHint(s,month),personal=stats.completeObserved>=2&&stats.eligible>=3&&stats.rate>=0.3;return {species:s,stats,hint,personal,score:(personal?4+stats.rate:0)+(hint?2:0)+(/sandhill crane|tundra swan/i.test(s.name)&&hint?1:0)};}).filter(r=>r.score>0).sort((a,b)=>b.score-a.score||a.species.name.localeCompare(b.species.name));}
+
+// Earlier releases stored outings separately. Only explicitly refuge-labelled outings
+// are eligible for import; old generic notes are never guessed to be refuge sightings.
+export function legacyRefugeVisits(outings,sightings,guideId,species){
+ const names=new Map(species.filter(s=>s.kind==='fauna').map(s=>[s.id,s.name])),result=[];
+ for(const outing of outings){if(outing?.guideId!==guideId||typeof outing.location!=='string'||!/ridgefield|river\s*['’‘"]?s\b|carty\b/i.test(outing.location))continue;
+  if(typeof outing.id!=='string'||!/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,99}$/.test(outing.id))continue;
+  const instant=new Date(outing.startedAt);if(!Number.isFinite(instant.getTime()))continue;
+  const format=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Los_Angeles',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}),parts=Object.fromEntries(format.formatToParts(instant).map(p=>[p.type,p.value]));
+  const matches=new Map(),notes=[outing.notes||''];
+  for(const s of sightings){if(s?.guideId!==guideId||s.outingId!==outing.id||!names.has(s.speciesId))continue;const old=matches.get(s.speciesId),count=Number.isSafeInteger(s.count)&&s.count>0?s.count:null;matches.set(s.speciesId,{speciesId:s.speciesId,name:names.get(s.speciesId),count:count===null?old?.count??null:Math.min(1000000,(old?.count||0)+count)});if(s.notes)notes.push(names.get(s.speciesId)+': '+s.notes);}
+  try{result.push(normalizeRefugeVisit({id:outing.id,guideId,date:parts.year+'-'+parts.month+'-'+parts.day,time:parts.hour+':'+parts.minute,unit:/carty/i.test(outing.location)&&!/river/i.test(outing.location)?REFUGE_UNITS[1]:/river/i.test(outing.location)&&!/carty/i.test(outing.location)?REFUGE_UNITS[0]:REFUGE_UNITS[2],complete:false,sightings:[...matches.values()],notes:notes.filter(Boolean).join('\n').slice(0,5000),createdAt:instant.getTime(),updatedAt:Math.max(outing.updatedAt||0,instant.getTime())}));}catch{}
+ }
+ return result;
+}

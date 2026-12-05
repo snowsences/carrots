@@ -24,6 +24,7 @@ export function listen(callback,error){return onSnapshot(tripsRef(),s=>callback(
 export function listenPhotoOverrides(callback,error){return onSnapshot(overridesRef(),s=>callback(s.docs.map(d=>d.data())),error);}
 export async function savePhotoOverride(value,base){const ref=doc(overridesRef(),value.id);return runTransaction(db,async tx=>{const s=await tx.get(ref),remote=s.exists()?s.data():null;if(!sameValue(base||null,remote)&&!sameValue(value,remote))throw Error('PERSONAL_CONFLICT: gallery changed elsewhere.');tx.set(ref,value);});}
 export async function deletePhotoOverride(id){const batch=writeBatch(db);batch.delete(doc(overridesRef(),id));await batch.commit();}
+export async function listWildlife(kind){const snapshot=await getDocs(wildlifeRef(kind));return snapshot.docs.map(d=>d.data());}
 export function listenWildlife(kind,callback,error){return onSnapshot(wildlifeRef(kind),s=>callback(s.docs.map(d=>d.data())),error);}
 export async function saveWildlife(kind,value,base,fields){const ref=doc(wildlifeRef(kind),value.id);return runTransaction(db,async tx=>{const s=await tx.get(ref),remote=s.exists()?s.data():null;if(base===undefined&&remote&&!sameValue(remote,value))throw Error('PERSONAL_CONFLICT: older queued change needs review.');const next=reconcilePersonal(base||null,value,remote,fields);if(!sameValue(next,remote))tx.set(ref,next);return next;});}
 export async function readWildlife(kind,id){const s=await getDoc(doc(wildlifeRef(kind),id));return s.exists()?s.data():null;}
