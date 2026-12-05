@@ -1,0 +1,10 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {normalizeRefugeVisit,monthlyObservations,refugeStats,refugeRecommendations,guideVisits,refugeGuide} from '../refuge-data.js';
+import {createPersonalBackup,parsePersonalBackup} from '../personal-backup.js';
+const visit=(id,date,complete,sightings=[])=>normalizeRefugeVisit({id,guideId:'pnw',date,unit:'River S Auto Tour',complete,sightings,updatedAt:5});
+const crane={speciesId:'crane',name:'Sandhill crane',count:2};
+test('partial checklists never imply absence, positive partial records count',()=>{const visits=[visit('a','2026-10-01',true,[crane]),visit('b','2026-10-02',true),visit('c','2026-10-03',false),visit('d','2025-10-04',false,[crane])];assert.deepEqual(monthlyObservations(visits,'crane')[9],{visits:4,observed:2,eligible:3,rate:2/3});assert.equal(monthlyObservations(visits,'crane')[0].rate,null);assert.equal(refugeStats(visits,2026).annualVisits,3);assert.equal(refugeStats(visits,2026).species,1);assert.equal(guideVisits(new Map(visits.map(v=>[v.id,v])),'pnw').length,4);});
+test('validates dates, counts and unique species',()=>{assert.throws(()=>visit('a','2026-02-30',true));assert.throws(()=>visit('a','2026-10-01',true,[crane,crane]));assert.throws(()=>visit('a','2026-10-01',true,[{...crane,count:0}]));});
+test('seasonal guidance works before personal visits',()=>{assert.equal(refugeRecommendations([{id:'crane',name:'Sandhill crane',group:'Birds'}],[],10).length,1);assert.equal(refugeRecommendations([{id:'crane',name:'Sandhill crane',group:'Birds'}],[],7).length,0);assert.equal(refugeGuide({name:'Washington & Oregon'}),true);});
+test('visits survive personal backup roundtrip',()=>{const a=visit('a','2026-10-01',true,[crane]);assert.deepEqual(parsePersonalBackup(createPersonalBackup({refugeVisits:[a]})).data.refugeVisits,[a]);});

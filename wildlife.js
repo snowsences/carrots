@@ -1,3 +1,4 @@
+import {refugeGuide,visitsForSpecies} from './refuge-data.js';
 import {speciesNotes,guideNotes,wildlifeRecordId,UNIDENTIFIED_SPECIES_ID} from './wildlife-tracking.js';
 
 const browsing=new Map();
@@ -21,7 +22,7 @@ export function renderWildlifeView(entry,trip,route,ui) {
   const root=wildlifeHref(entry.id);let kind=route.day;
   if(['seen','outings'].includes(kind)){history.replaceState(null,'',root);kind='';}
   const region=wildlife.browseByArea?wildlife.areas.find(a=>`region-${a.id}`===kind):null;
-  const record=s=>journalEnabled?records.get(wildlifeRecordId(entry.id,s.id)):null,isSeen=s=>record(s)?.seen===true,speciesPhoto=s=>record(s)?.photo||s?.photos?.find(p=>p.url||p.thumbnailUrl);
+  const record=s=>journalEnabled?records.get(wildlifeRecordId(entry.id,s.id)):null,isSeen=s=>record(s)?.seen===true||visitsForSpecies(tracker.visits||[],s.id).length>0,speciesPhoto=s=>record(s)?.photo||s?.photos?.find(p=>p.url||p.thumbnailUrl);
   const speciesListImage=s=>{const primary=speciesPhoto(s),photos=[primary,...(s?.photos||[])].filter(Boolean),urls=[...new Set(photos.flatMap(p=>[p.thumbnailUrl,p.url]).filter(Boolean))];return image(urls[0],s?.name||'',primary?'':'placeholder',urls.slice(1));};
   const card=(s,href)=>{const photo=speciesPhoto(s),seen=isSeen(s),article=h('article',{class:'attraction-card wildlife-card'},link([speciesListImage(s),h('div',{class:'attraction-body'},h('h2',{},s.name),h('p',{},h('i',{},s.scientificName)),seen?h('span',{class:'seen-badge'},'Seen'):null)],href,{class:'attraction-link'}));if(journalEnabled&&!seen)article.append(h('button',{type:'button',class:'wildlife-quick-seen','aria-label':`Mark ${s.name} as seen`,onclick:event=>{event.preventDefault();event.stopPropagation();tracker.toggleSeen(s);}},h('span',{class:'wildlife-eye-icon','aria-hidden':'true'})));return article;};
 
@@ -51,7 +52,7 @@ export function renderWildlifeView(entry,trip,route,ui) {
     const inboxList=h('div',{class:'wildlife-inbox-list'});for(const note of unidentified){const select=h('select',{'aria-label':'Species for this sighting'},h('option',{value:''},'Choose a species'),...all.slice().sort((a,b)=>a.name.localeCompare(b.name)).map(species=>h('option',{value:species.id},species.name))),assign=h('button',{type:'button',class:'button primary',onclick:()=>{const species=speciesById.get(select.value);if(species)tracker.assignUnidentified(note,species);}},'Assign');const item=h('article',{class:'wildlife-inbox-item'});if(note.photo)item.append(h('button',{type:'button',class:'wildlife-note-photo','aria-label':`View unidentified sighting from ${dateLabel(note.date)}`,onclick:()=>showPhotos([note.photo],0,'Unidentified sighting')},image(note.photo.url,'Unidentified sighting')));item.append(h('div',{class:'wildlife-note-body'},h('time',{datetime:note.date},dateLabel(note.date)),note.note?h('p',{},note.note):null,h('div',{class:'wildlife-note-actions'},h('button',{type:'button',class:'text-action',onclick:()=>openInboxEditor(note)},'Edit'),h('button',{type:'button',class:'text-action danger',onclick:()=>tracker.deleteUnidentified(note)},'Delete')),h('div',{class:'wildlife-assign'},select,assign)));inboxList.append(item);}
     if(!unidentified.length)inboxList.append(h('p',{class:'muted wildlife-inbox-empty'},'No unidentified sightings waiting.'));
     const inbox=h('section',{class:'panel wildlife-inbox'},h('div',{class:'species-notes-heading'},h('div',{},h('h2',{},'Unidentified Sightings'),h('p',{class:'muted'},'Save it now and connect it to a species later.')),h('button',{type:'button',class:'button',onclick:()=>openInboxEditor()},'Add Sighting')),inboxEditor,inboxList);
-    main.replaceChildren(h('div',{class:'wildlife-landing wildlife-journal-landing attraction-grid'},...landing),overview,searchPanel,inbox);return;
+    main.replaceChildren(h('div',{class:'wildlife-landing wildlife-journal-landing attraction-grid'},...landing),overview,refugeGuide(trip)?link('Refuge visits and seasonal wildlife →','#/refuge/'+entry.id,{class:'button'}):null,searchPanel,inbox);return;
   }
 
   const sectionHref=wildlifeHref(entry.id,kind),species=all.filter(s=>region?s.areaIds.includes(region.id):s.kind===kind);
@@ -59,7 +60,7 @@ export function renderWildlifeView(entry,trip,route,ui) {
     const s=species.find(s=>s.id===route.attraction);if(!s){main.replaceChildren(back(title,sectionHref),empty('Species not found','Choose a plant or animal from this guide.'));return;}
     const personal=record(s),seen=isSeen(s),photos=[...(personal?.photo?[personal.photo]:[]),...s.photos.filter(p=>p.url!==personal?.photo?.url)],article=h('article',{class:'article wildlife-detail'},back(title,sectionHref),h('h1',{},s.name),h('p',{class:'article-location'},h('i',{},s.scientificName)));
     if(photos.length)article.append(h('div',{class:'photo-gallery wildlife-photo-gallery','aria-label':'Species photos'},...photos.map((p,index)=>h('button',{class:'photo-tile',type:'button','aria-label':`View photo ${index+1} of ${s.name}`,onclick:()=>showPhotos(photos,index,s.name,journalEnabled?{kind:'wildlife',species:s}:null)},image(p.url,s.name)))));
-    if(journalEnabled){const journal=h('section',{class:'panel species-journal'});
+    if(journalEnabled){const journal=h('section',{class:'panel species-journal'});const refugeSightings=visitsForSpecies(tracker.visits||[],s.id);if(refugeSightings.length)article.append(h('section',{class:'panel refuge-panel'},h('h2',{},'Refuge visits'),h('p',{class:'muted'},'Seen on '+refugeSightings.length+' visits'),...refugeSightings.slice(0,5).map(v=>link(dateLabel(v.date)+' · '+v.unit,'#/refuge/'+entry.id+'/'+v.id)),link('All refuge visits →','#/refuge/'+entry.id+'/history')));
     const seenLabel=seen?h('span',{class:'seen-status-tag'},h('span',{class:'seen-status-check','aria-hidden':'true'},'✓'),h('span',{},'Seen')):h('div',{},h('h2',{},'Seen'),h('p',{class:'muted'},'Not seen yet'));
     journal.append(h('div',{class:'species-journal-heading'},seenLabel,seen?h('button',{type:'button',class:'text-action species-unsee',onclick:()=>tracker.toggleSeen(s)},'Mark Not Seen'):h('button',{type:'button',class:'button primary',onclick:()=>tracker.toggleSeen(s)},'Mark seen')));
 

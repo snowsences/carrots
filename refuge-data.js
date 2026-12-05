@@ -1,0 +1,34 @@
+// Refuge visits use the existing guide's species IDs, never a second species database.
+export const refugeGuide=meta=>['Flora & Fauna of the Pacific Northwest','Washington & Oregon'].includes(meta?.name);
+export const REFUGE_UNITS=['River S Auto Tour','Carty Unit','Both / other'];
+export const REFUGE_SOURCES={season:'https://www.fws.gov/locations/ridgefield-national-wildlife-refuge/wildlife-watching',weekly:'https://ridgefieldfriends.org/bird-sightings-species-list/weekly-bird-sightings/',checklist:'https://ridgefieldfriends.org/bird-sightings-species-list/'};
+const id=value=>{if(typeof value!=='string'||!/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,99}$/.test(value))throw Error('Invalid visit or species ID.');return value;};
+const clean=(value,max)=>{if(typeof value!=='string'||value.length>max)throw Error('Invalid visit text.');return value.trim();};
+export function normalizeRefugeVisit(raw){
+ if(!raw||typeof raw!=='object')throw Error('Invalid refuge visit.');
+ const date=raw.date;if(typeof date!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(date)||!Number.isFinite(Date.parse(date))||new Date(date+'T12:00:00Z').toISOString().slice(0,10)!==date)throw Error('Invalid visit date.');
+ if(!REFUGE_UNITS.includes(raw.unit))throw Error('Choose a refuge unit.');
+ if(!Array.isArray(raw.sightings)||raw.sightings.length>600)throw Error('Invalid sightings.');
+ const unique=new Set(),sightings=raw.sightings.map(s=>{const speciesId=id(s.speciesId);if(unique.has(speciesId))throw Error('Duplicate sighting.');unique.add(speciesId);const count=s.count??null;if(count!==null&&(!Number.isSafeInteger(count)||count<1||count>1000000))throw Error('Invalid animal count.');return {speciesId,name:clean(s.name||speciesId,200),count};});
+ const time=raw.time||'';if(time&&!/^([01]\d|2[0-3]):[0-5]\d$/.test(time))throw Error('Invalid visit time.');
+ const photos=(raw.photos||[]);if(!Array.isArray(photos)||photos.length>10)throw Error('Invalid visit photos.');
+ const safePhotos=photos.map(p=>{const safe=v=>{const url=new URL(v);if(url.protocol!=='https:')throw Error('Invalid visit photo.');return url.href;};return {url:safe(p.url),thumbnailUrl:safe(p.thumbnailUrl||p.url),...(p.publicId?{publicId:clean(p.publicId,300)}:{})};});
+ return {id:id(raw.id),guideId:id(raw.guideId),date,time,unit:raw.unit,complete:raw.complete===true,sightings,notes:clean(raw.notes||'',5000),photos:safePhotos,createdAt:Number.isFinite(raw.createdAt)?raw.createdAt:0,updatedAt:Number.isFinite(raw.updatedAt)?raw.updatedAt:0};
+}
+export const guideVisits=(visits,guideId)=>[...visits.values()].filter(v=>v.guideId===guideId).sort((a,b)=>b.date.localeCompare(a.date)||b.time.localeCompare(a.time)||b.createdAt-a.createdAt);
+export const visitsForSpecies=(visits,speciesId)=>visits.filter(v=>v.sightings.some(s=>s.speciesId===speciesId));
+export function monthlyObservations(visits,speciesId){
+ return Array.from({length:12},(_,m)=>{const group=visits.filter(v=>Number(v.date.slice(5,7))===m+1),positive=visitsForSpecies(group,speciesId),eligible=group.filter(v=>v.complete||v.sightings.some(s=>s.speciesId===speciesId));return {visits:group.length,observed:positive.length,eligible:eligible.length,rate:eligible.length?positive.length/eligible.length:null};});
+}
+export function refugeStats(visits,year){const ids=new Set(visits.flatMap(v=>v.sightings.map(s=>s.speciesId))),annual=visits.filter(v=>v.date.startsWith(String(year)+'-'));return {visits:visits.length,species:ids.size,annualVisits:annual.length,annualSpecies:new Set(annual.flatMap(v=>v.sightings.map(s=>s.speciesId))).size};}
+// Broad seasonal guidance from USFWS, not invented numerical probabilities.
+export function seasonalHint(species,month){
+ const name=species.name.toLowerCase(),fall=month>=9,spring=month>=3&&month<=5,winter=month===12||month<=2;
+ if(/sandhill crane/.test(name)&&fall)return 'Fall migration: watch for cranes returning to the refuge.';
+ if(/tundra swan|trumpeter swan/.test(name)&&(fall||winter))return 'Seasonal swan visitors: look across the wetlands.';
+ if(/goose|geese|duck|wigeon|teal|pintail|mallard|shoveler/.test(name)&&fall)return 'Fall migration brings waterfowl to the refuge.';
+ if(/pond turtle|garter snake/.test(name)&&month>=4&&month<=8)return 'On warm days, look for basking reptiles.';
+ if(species.group==='Birds'&&spring&&/swallow|warbler/.test(name))return 'Spring migration season: watch for arriving birds.';
+ return '';
+}
+export function refugeRecommendations(species,visits,month){return species.map(s=>{const stats=monthlyObservations(visits,s.id)[month-1],hint=seasonalHint(s,month),personal=stats.observed>=2&&stats.eligible>=3&&stats.rate>=0.3;return {species:s,stats,hint,personal,score:(personal?4+stats.rate:0)+(hint?2:0)+(/sandhill crane|tundra swan/i.test(s.name)&&hint?1:0)};}).filter(r=>r.score>0).sort((a,b)=>b.score-a.score||a.species.name.localeCompare(b.species.name));}
