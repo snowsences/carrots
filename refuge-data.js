@@ -26,12 +26,12 @@ export function seasonalHint(species,month){
  const name=species.name.toLowerCase(),fall=month>=9,spring=month>=3&&month<=5,winter=month===12||month<=2;
  if(/sandhill crane/.test(name)&&fall)return 'Fall migration: watch for cranes returning to the refuge.';
  if(/tundra swan|trumpeter swan/.test(name)&&(fall||winter))return 'Seasonal swan visitors: look across the wetlands.';
- if(/goose|geese|duck|wigeon|teal|pintail|mallard|shoveler/.test(name)&&fall)return 'Fall migration brings waterfowl to the refuge.';
+ if(/goose|geese|duck|wigeon|teal|pintail|mallard|shoveler/.test(name)&&fall&&refugeBirdLevel(species,month)===null)return 'Fall migration brings waterfowl to the refuge.';
  if(/pond turtle|garter snake/.test(name)&&month>=4&&month<=8)return 'On warm days, look for basking reptiles.';
  if(species.group==='Birds'&&spring&&/swallow|warbler/.test(name))return 'Spring migration season: watch for arriving birds.';
- return '';
+ const level=refugeBirdLevel(species,month);return level===4?'Common at the refuge this season (June 2026 checklist).':level===2?'Recorded at the refuge this season (June 2026 checklist).':'';
 }
-export function refugeRecommendations(species,visits,month){return species.map(s=>{const stats=monthlyObservations(visits,s.id)[month-1],hint=seasonalHint(s,month),personal=stats.completeObserved>=2&&stats.eligible>=3&&stats.rate>=0.3;return {species:s,stats,hint,personal,score:(personal?4+stats.rate:0)+(hint?2:0)+(/sandhill crane|tundra swan/i.test(s.name)&&hint?1:0)};}).filter(r=>r.score>0).sort((a,b)=>b.score-a.score||a.species.name.localeCompare(b.species.name));}
+export function refugeRecommendations(species,visits,month){return species.map(s=>{const stats=monthlyObservations(visits,s.id)[month-1],hint=seasonalHint(s,month),personal=stats.completeObserved>=2&&stats.eligible>=3&&stats.rate>=0.3;return {species:s,stats,hint,personal,score:(personal?4+stats.rate:0)+(hint?2:0)+(refugeBirdLevel(s,month)||0)/4+(/sandhill crane|tundra swan/i.test(s.name)&&hint?1:0)};}).filter(r=>r.score>0).sort((a,b)=>b.score-a.score||a.species.name.localeCompare(b.species.name));}
 
 // Earlier releases stored outings separately. Only explicitly refuge-labelled outings
 // are eligible for import; old generic notes are never guessed to be refuge sightings.
@@ -47,3 +47,12 @@ export function legacyRefugeVisits(outings,sightings,guideId,species){
  }
  return result;
 }
+
+const seasonalBirds=Object.fromEntries([
+ ['sandhill crane','CUCC'],['tundra swan','CRCC'],['trumpeter swan','O-OC'],['canada goose','CCCC'],['cackling goose','C-CC'],['wood duck','CCCO'],['cinnamon teal','CCCU'],['northern shoveler','CUCC'],['gadwall','CCCC'],['american wigeon','COCC'],['mallard','CCCC'],['northern pintail','CUCC'],['green-winged teal','CUCC'],['ring-necked duck','COUC'],['lesser scaup','COCC'],['bufflehead','COCC'],['hooded merganser','COUC'],['common merganser','UOUU'],['ruddy duck','CUCC'],['pied-billed grebe','CCCC'],['american coot','CCCC'],['virginia rail','CUUU'],['sora','CUUO'],['killdeer','CCCU'],['wilson’s snipe','CCUU'],['double-crested cormorant','CCCC'],['american bittern','CUUU'],['great egret','UUUU'],['great blue heron','CCCC'],['turkey vulture','CCCR'],['osprey','CCCR'],['northern harrier','CCCC'],['bald eagle','CUCC'],['red-tailed hawk','CCCC'],['great horned owl','UUUU'],['belted kingfisher','UUUO'],['downy woodpecker','UUUU'],['northern flicker','CCCC'],['american kestrel','CUCC'],['anna’s hummingbird','CCCC'],['rufous hummingbird','UUO-'],['western wood-pewee','CCU-'],['black phoebe','UUUU']
+].map(([name,codes])=>[name.replace(/’/g,"'"),codes]));
+export function refugeBirdCode(species,month){
+ const codes=seasonalBirds[species.name.toLowerCase().replace(/’/g,"'")];return codes?.[month>=3&&month<=5?0:month>=6&&month<=8?1:month>=9&&month<=11?2:3]||null;
+}
+export const refugeBirdLevel=(species,month)=>({C:4,U:2,O:2,R:1,'-':0})[refugeBirdCode(species,month)]??null;
+export const refugeBirdDescription=(species,month)=>({C:'Common',U:'Uncommon',O:'Occasional',R:'Rare','-':'No seasonal listing'})[refugeBirdCode(species,month)]||'';
