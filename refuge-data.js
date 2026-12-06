@@ -1,7 +1,9 @@
+import {refugeBirdCode,refugeBirdLevel,refugeBirdDescription,refugeSpecies,refugeOccurrence} from './refuge-species.js';
+export {refugeBirdCode,refugeBirdLevel,refugeBirdDescription};
 // Refuge visits use the existing guide's species IDs, never a second species database.
 export const refugeGuide=meta=>['Flora & Fauna of the Pacific Northwest','Washington & Oregon'].includes(meta?.name);
 export const REFUGE_UNITS=['River S Auto Tour','Carty Unit','Both / other'];
-export const REFUGE_SOURCES={season:'https://www.fws.gov/locations/ridgefield-national-wildlife-refuge/wildlife-watching',weekly:'https://ridgefieldfriends.org/bird-sightings-species-list/weekly-bird-sightings/',checklist:'https://ridgefieldfriends.org/bird-sightings-species-list/'};
+export const REFUGE_SOURCES={season:'https://www.fws.gov/locations/ridgefield-national-wildlife-refuge/wildlife-watching',weekly:'https://ridgefieldfriends.org/bird-sightings-species-list/weekly-bird-sightings/',checklist:'https://ridgefieldfriends.org/bird-sightings-species-list/',wildlife:'https://npshistory.com/brochures/nwr/ridgefield-wildlife-2010.pdf'};
 const id=value=>{if(typeof value!=='string'||!/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,99}$/.test(value))throw Error('Invalid visit or species ID.');return value;};
 const clean=(value,max)=>{if(typeof value!=='string'||value.length>max)throw Error('Invalid visit text.');return value.trim();};
 export function normalizeRefugeVisit(raw){
@@ -39,6 +41,7 @@ export function refugeHeatLevel(v){
 export function refugeStats(visits,year){const ids=new Set(visits.flatMap(v=>v.sightings.map(s=>s.speciesId))),annual=visits.filter(v=>v.date.startsWith(String(year)+'-'));return {visits:visits.length,species:ids.size,great:visits.reduce((sum,v)=>sum+greatSightings(v),0),annualVisits:annual.length,annualSpecies:new Set(annual.flatMap(v=>v.sightings.map(s=>s.speciesId))).size};}
 // Broad seasonal guidance from USFWS, not invented numerical probabilities.
 export function seasonalHint(species,month){
+ if(!refugeOccurrence(species,month))return '';
  const name=species.name.toLowerCase(),fall=month>=9,spring=month>=3&&month<=5,winter=month===12||month<=2;
  if(/sandhill crane/.test(name)&&fall)return 'Fall migration: watch for cranes returning to the refuge.';
  if(/tundra swan|trumpeter swan/.test(name)&&(fall||winter))return 'Seasonal swan visitors: look across the wetlands.';
@@ -47,7 +50,7 @@ export function seasonalHint(species,month){
  if(species.group==='Birds'&&spring&&/swallow|warbler/.test(name))return 'Spring migration season: watch for arriving birds.';
  const level=refugeBirdLevel(species,month);return level===4?'Common at the refuge this season (June 2026 checklist).':level===2?'Recorded at the refuge this season (June 2026 checklist).':'';
 }
-export function refugeRecommendations(species,visits,month){return species.map(s=>{const stats=monthlyObservations(visits,s.id)[month-1],hint=seasonalHint(s,month),personal=stats.completeObserved>=2&&stats.eligible>=3&&stats.rate>=0.3;return {species:s,stats,hint,personal,score:(personal?4+stats.rate:0)+(stats.great?Math.min(3,stats.great)*(stats.qualityScore||0)/GREAT_SIGHTING_WEIGHT:0)+(hint?2:0)+(refugeBirdLevel(s,month)||0)/4+(/sandhill crane|tundra swan/i.test(s.name)&&hint?1:0)};}).filter(r=>r.score>0).sort((a,b)=>b.score-a.score||a.species.name.localeCompare(b.species.name));}
+export function refugeRecommendations(species,visits,month){return refugeSpecies(species,visits).map(s=>{const stats=monthlyObservations(visits,s.id)[month-1],hint=seasonalHint(s,month),personal=stats.completeObserved>=2&&stats.eligible>=3&&stats.rate>=0.3;return {species:s,stats,hint,personal,score:(personal?4+stats.rate:0)+(stats.great?Math.min(3,stats.great)*(stats.qualityScore||0)/GREAT_SIGHTING_WEIGHT:0)+(hint?2:0)+(refugeOccurrence(s,month)?.tier==='rare'?0:(refugeBirdLevel(s,month)||0)/4)+(/sandhill crane|tundra swan/i.test(s.name)&&hint?1:0)};}).filter(r=>r.score>0&&(refugeOccurrence(r.species,month)?.tier!=='rare'||r.stats.observed>0)).sort((a,b)=>b.score-a.score||a.species.name.localeCompare(b.species.name));}
 
 // Earlier releases stored outings separately. Only explicitly refuge-labelled outings
 // are eligible for import; old generic notes are never guessed to be refuge sightings.
@@ -64,11 +67,3 @@ export function legacyRefugeVisits(outings,sightings,guideId,species){
  return result;
 }
 
-const seasonalBirds=Object.fromEntries([
- ['sandhill crane','CUCC'],['tundra swan','CRCC'],['trumpeter swan','O-OC'],['canada goose','CCCC'],['cackling goose','C-CC'],['wood duck','CCCO'],['cinnamon teal','CCCU'],['northern shoveler','CUCC'],['gadwall','CCCC'],['american wigeon','COCC'],['mallard','CCCC'],['northern pintail','CUCC'],['green-winged teal','CUCC'],['ring-necked duck','COUC'],['lesser scaup','COCC'],['bufflehead','COCC'],['hooded merganser','COUC'],['common merganser','UOUU'],['ruddy duck','CUCC'],['pied-billed grebe','CCCC'],['american coot','CCCC'],['virginia rail','CUUU'],['sora','CUUO'],['killdeer','CCCU'],['wilson’s snipe','CCUU'],['double-crested cormorant','CCCC'],['american bittern','CUUU'],['great egret','UUUU'],['great blue heron','CCCC'],['turkey vulture','CCCR'],['osprey','CCCR'],['northern harrier','CCCC'],['bald eagle','CUCC'],['red-tailed hawk','CCCC'],['great horned owl','UUUU'],['belted kingfisher','UUUO'],['downy woodpecker','UUUU'],['northern flicker','CCCC'],['american kestrel','CUCC'],['anna’s hummingbird','CCCC'],['rufous hummingbird','UUO-'],['western wood-pewee','CCU-'],['black phoebe','UUUU']
-].map(([name,codes])=>[name.replace(/’/g,"'"),codes]));
-export function refugeBirdCode(species,month){
- const codes=seasonalBirds[species.name.toLowerCase().replace(/’/g,"'")];return codes?.[month>=3&&month<=5?0:month>=6&&month<=8?1:month>=9&&month<=11?2:3]||null;
-}
-export const refugeBirdLevel=(species,month)=>({C:4,U:2,O:2,R:1,'-':0})[refugeBirdCode(species,month)]??null;
-export const refugeBirdDescription=(species,month)=>({C:'Common',U:'Uncommon',O:'Occasional',R:'Rare','-':'No seasonal listing'})[refugeBirdCode(species,month)]||'';

@@ -11,3 +11,5 @@
 .refuge-month.level-5{background:#e9bc65;color:#352309}
 .refuge-month.level-6{background:#a86c16;color:white}
 .refuge-stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+
+.refuge-unexpected{margin:16px 0}.refuge-unexpected-results{display:grid;gap:8px;margin-top:12px}.refuge-unexpected-row{display:flex;gap:8px;align-items:center}.refuge-unexpected-row img,.refuge-unexpected-row .refuge-placeholder{width:48px;height:48px;object-fit:cover;border-radius:4px;flex:none}.refuge-unexpected-row button{flex:1;text-align:left}
