@@ -2,6 +2,27 @@ const sessions=new Map(),selectedModes=new Map(),difficulties=new Map(),learning
 const DAY=86400000,storagePrefix='carrots-learning-v1:';let owner='',storageWarning=false;
 export function setGameUser(uid){if(owner===uid)return;clearGameSessions();owner=uid||'';if(!owner)return;try{const raw=JSON.parse(localStorage.getItem(storagePrefix+owner)||'null');if(raw?.version===1){for(const [key,value] of raw.sessions||[])if(value&&typeof value.seed==='string'&&Array.isArray(value.queue)&&Number.isFinite(value.round))sessions.set(key,value);for(const [key,value] of raw.learning||[])if(value&&Number.isFinite(value.attempts))learning.set(key,value);for(const [key,value] of raw.modes||[])if(['mixed','animals','plants'].includes(value))selectedModes.set(key,value);for(const [key,value] of raw.difficulties||[])if(['adaptive','beginner','intermediate','advanced','expert'].includes(value))difficulties.set(key,value);}}catch{storageWarning=true;}}
 function persistGames(){if(!owner)return;try{localStorage.setItem(storagePrefix+owner,JSON.stringify({version:1,sessions:[...sessions],learning:[...learning],modes:[...selectedModes],difficulties:[...difficulties]}));storageWarning=false}catch{storageWarning=true}}
+// Quiz progress for the personal backup: what has been learned per species, and each quiz's running score.
+const whole=value=>Number.isSafeInteger(value)&&value>0?value:0,moment=value=>Number.isFinite(value)&&value>0?value:0;
+const tally=value=>Object.fromEntries(Object.entries(value&&typeof value==='object'&&!Array.isArray(value)?value:{}).filter(([key,count])=>key.length<=2000&&whole(count)).slice(0,200));
+const quizId=value=>{if(typeof value!=='string'||!value||value.length>500)throw new Error('Quiz progress is invalid.');return value;};
+export function normalizeQuizProgress(raw){
+ if(!raw||typeof raw!=='object')throw new Error('Quiz progress is invalid.');const lastAt=moment(raw.lastAt);
+ return {id:quizId(raw.id),attempts:whole(raw.attempts),correct:Math.min(whole(raw.correct),whole(raw.attempts)),stage:Math.min(5,whole(raw.stage)),due:moment(raw.due),lapses:whole(raw.lapses),lastAt,...(moment(raw.lastSuccess)?{lastSuccess:moment(raw.lastSuccess)}:{}),photos:tally(raw.photos),confusions:tally(raw.confusions),updatedAt:lastAt};
+}
+export function normalizeQuizScore(raw){
+ if(!raw||typeof raw!=='object')throw new Error('Quiz score is invalid.');
+ return {id:quizId(raw.id),answered:whole(raw.answered),correct:Math.min(whole(raw.correct),whole(raw.answered)),streak:Math.min(whole(raw.streak),whole(raw.answered)),updatedAt:moment(raw.updatedAt)};
+}
+export function quizRecords(){
+ return {quizProgress:new Map([...learning].map(([id,value])=>[id,normalizeQuizProgress({...value,id})])),quizScores:new Map([...sessions].filter(([,value])=>value.answered>0).map(([id,value])=>[id,normalizeQuizScore({...value,id})]))};
+}
+export function restoreQuizRecords({quizProgress=[],quizScores=[]}){
+ if(!quizProgress.length&&!quizScores.length)return 0;
+ for(const {id,updatedAt,...value} of quizProgress)learning.set(id,value);
+ for(const {id,...score} of quizScores)sessions.set(id,{...newSession(),...sessions.get(id),...score});
+ persistGames();if(storageWarning)throw new Error('Quiz progress could not be saved on this device.');return quizProgress.length+quizScores.length;
+}
 export function taxonKey(species){return species.kind+':'+normalizedName(species.scientificName||species.name||species.id)}
 const profileFor=species=>learning.get(taxonKey(species))||{};
 export function recordReview(previous={},correct,now=Date.now(),{retry=false,photo='',confusedWith=''}={}){
@@ -83,9 +104,10 @@ export function selectQuizPhoto(species,p={},seed='',failed=new Set(),previous='
  const available=photos.length>1?photos.filter(v=>v.url!==previous):photos;
  return available.sort((a,b)=>(p.photos?.[a.url]||0)-(p.photos?.[b.url]||0)||hash(seed+':'+a.url)-hash(seed+':'+b.url))[0];
 }
+const newSession=()=>({signature:'',revision:'',seed:randomSeed(),cycle:0,queue:[],currentId:null,answered:0,correct:0,streak:0,round:0,result:null,retries:[],photoUrl:'',previousPhotos:{},choiceIds:[]});
 function gameSession(guideId,mode,species,revision,setting){
  const key=guideId+':'+mode+':'+setting,signature=species.map(item=>item.id+':'+taxonKey(item)).sort().join('|');let session=sessions.get(key);
- if(!session){session={signature,revision,seed:randomSeed(),cycle:0,queue:[],currentId:null,answered:0,correct:0,streak:0,round:0,result:null,retries:[],photoUrl:'',previousPhotos:{},choiceIds:[]};sessions.set(key,session);}
+ if(!session){session={...newSession(),signature,revision};sessions.set(key,session);}
  if(session.signature!==signature||session.revision!==revision){session.signature=signature;session.revision=revision;session.queue=session.queue.filter(id=>species.some(s=>s.id===id));if(!species.some(s=>s.id===session.currentId)||!session.result){session.currentId=null;session.result=null;session.choiceIds=[];}session.retries=(session.retries||[]).filter(id=>species.some(s=>s.id===id));}
  return session;
 }
@@ -130,6 +152,6 @@ export function renderGamesView(entry,trip,ui){
   if(!reduced&&newCard?.animate){try{await newCard.animate([{opacity:0,transform:'translateX(12px)'},{opacity:1,transform:'translateX(0)'}],{duration:210,easing:'cubic-bezier(.22,1,.36,1)',fill:'both'}).finished;}catch{}}
   transitioning=false;
  }
- function answer(choiceId){if(session.result||session.photoUnavailable||!host.isConnected||!host.querySelector('.game-photo img')?.naturalWidth||!photoOf(species.find(s=>s.id===session.currentId)))return;const current=species.find(s=>s.id===session.currentId),correct=choiceId===current.id,chosen=species.find(s=>s.id===choiceId);session.answered++;if(correct){session.correct++;session.streak++;}else{session.streak=0;session.queue=scheduleRetry(session.queue,current.id);session.retries=[...new Set([...(session.retries||[]),current.id])];}learning.set(taxonKey(current),recordReview(profileFor(current),correct,Date.now(),{retry:session.isRetry||profileFor(current).lastSuccess>0&&profileFor(current).due>Date.now(),photo:session.photoUrl,confusedWith:chosen&&!correct?taxonKey(chosen):''}));session.result={choiceId,correct};session.revealResult=true;persistGames();draw();}
+ function answer(choiceId){if(session.result||session.photoUnavailable||!host.isConnected||!host.querySelector('.game-photo img')?.naturalWidth||!photoOf(species.find(s=>s.id===session.currentId)))return;const current=species.find(s=>s.id===session.currentId),correct=choiceId===current.id,chosen=species.find(s=>s.id===choiceId);session.answered++;session.updatedAt=Date.now();if(correct){session.correct++;session.streak++;}else{session.streak=0;session.queue=scheduleRetry(session.queue,current.id);session.retries=[...new Set([...(session.retries||[]),current.id])];}learning.set(taxonKey(current),recordReview(profileFor(current),correct,Date.now(),{retry:session.isRetry||profileFor(current).lastSuccess>0&&profileFor(current).due>Date.now(),photo:session.photoUrl,confusedWith:chosen&&!correct?taxonKey(chosen):''}));session.result={choiceId,correct};session.revealResult=true;persistGames();draw();}
  draw();
 }

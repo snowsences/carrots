@@ -1,5 +1,8 @@
 
 export function sameValue(a,b){if(a===b)return true;if(!a||!b||typeof a!=='object'||typeof b!=='object'||Array.isArray(a)!==Array.isArray(b))return false;return Object.keys(a).length===Object.keys(b).length&&Object.keys(a).every(k=>Object.hasOwn(b,k)&&sameValue(a[k],b[k]))}
+// Search text without accents or case, so "hoi an" finds "Hội An".
+const PLAIN={'đ':'d','ð':'d','ø':'o','ł':'l','ı':'i','ß':'ss','æ':'ae','œ':'oe','’':"'",'‘':"'",'ʻ':"'"};
+export const foldText=value=>String(value||'').normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[đðøłıßæœ’‘ʻ]/g,c=>PLAIN[c]);
 export function changedFields(base,next){return [...new Set([...Object.keys(base||{}),...Object.keys(next||{})])].filter(k=>k!=='updatedAt'&&!sameValue(base?.[k],next?.[k]))}
 export function reconcilePersonal(base,next,remote,fields=changedFields(base,next)){
  if(!remote&&base)throw Error('PERSONAL_CONFLICT: the entry was removed elsewhere.');

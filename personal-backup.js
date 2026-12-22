@@ -1,11 +1,12 @@
 import {normalizeRefugeVisit} from './refuge-data.js';
 import {normalizePhotoOverride} from './photo-overrides.js';
 import {normalizeWildlifeRecord,normalizeWildlifeNote} from './wildlife-tracking.js';
+import {normalizeQuizProgress,normalizeQuizScore} from './games.js';
 import {normalizeHiddenAttraction} from './hidden-attractions.js';
 
 export const PERSONAL_BACKUP_FORMAT='carrots-personal-data';
 export const PERSONAL_BACKUP_VERSION=2;
-const LIMITS={photoOverrides:5000,wildlifeRecords:50000,wildlifeNotes:100000,hiddenAttractions:50000,refugeVisits:50000};
+const LIMITS={photoOverrides:5000,wildlifeRecords:50000,wildlifeNotes:100000,hiddenAttractions:50000,refugeVisits:50000,quizProgress:50000,quizScores:5000};
 
 const unique=(values,label)=>{
  const result=new Map();
@@ -19,7 +20,7 @@ const cleanList=(value,key,normalize)=>{
  return unique(value.map(normalize),key);
 };
 
-export function createPersonalBackup({photoOverrides=[],wildlifeRecords=[],wildlifeNotes=[],hiddenAttractions=[],refugeVisits=[]},exportedAt=new Date().toISOString()){
+export function createPersonalBackup({photoOverrides=[],wildlifeRecords=[],wildlifeNotes=[],hiddenAttractions=[],refugeVisits=[],quizProgress=[],quizScores=[]},exportedAt=new Date().toISOString()){
  return {
   format:PERSONAL_BACKUP_FORMAT,
   version:PERSONAL_BACKUP_VERSION,
@@ -29,7 +30,9 @@ export function createPersonalBackup({photoOverrides=[],wildlifeRecords=[],wildl
    wildlifeRecords:cleanList([...wildlifeRecords],'wildlifeRecords',normalizeWildlifeRecord),
    wildlifeNotes:cleanList([...wildlifeNotes],'wildlifeNotes',normalizeWildlifeNote),
    hiddenAttractions:cleanList([...hiddenAttractions],'hiddenAttractions',normalizeHiddenAttraction),
-   refugeVisits:cleanList([...refugeVisits],'refugeVisits',normalizeRefugeVisit)
+   refugeVisits:cleanList([...refugeVisits],'refugeVisits',normalizeRefugeVisit),
+   quizProgress:cleanList([...quizProgress],'quizProgress',normalizeQuizProgress),
+   quizScores:cleanList([...quizScores],'quizScores',normalizeQuizScore)
   }
  };
 }
@@ -43,7 +46,8 @@ export function parsePersonalBackup(source){
   photoOverrides:raw.data.photoOverrides,
   wildlifeRecords:raw.data.wildlifeRecords,
   wildlifeNotes:raw.data.wildlifeNotes,
-  hiddenAttractions:raw.version>=2?(raw.data.hiddenAttractions||[]):[],refugeVisits:raw.data.refugeVisits||[]
+  hiddenAttractions:raw.version>=2?(raw.data.hiddenAttractions||[]):[],refugeVisits:raw.data.refugeVisits||[],
+  quizProgress:raw.data.quizProgress||[],quizScores:raw.data.quizScores||[]
  },new Date(raw.exportedAt).toISOString());
 }
 
@@ -55,8 +59,10 @@ export function mergePersonalBackup(backup,current){
   wildlifeRecords:data.wildlifeRecords.filter(value=>newer(value,current.wildlifeRecords.get(value.id))),
   wildlifeNotes:data.wildlifeNotes.filter(value=>newer(value,current.wildlifeNotes.get(value.id))),
   hiddenAttractions:data.hiddenAttractions.filter(value=>newer(value,current.hiddenAttractions.get(value.id))),
-  refugeVisits:(data.refugeVisits||[]).filter(value=>newer(value,current.refugeVisits?.get(value.id)))
+  refugeVisits:(data.refugeVisits||[]).filter(value=>newer(value,current.refugeVisits?.get(value.id))),
+  quizProgress:(data.quizProgress||[]).filter(value=>newer(value,current.quizProgress?.get(value.id))),
+  quizScores:(data.quizScores||[]).filter(value=>newer(value,current.quizScores?.get(value.id)))
  };
 }
 
-export const personalBackupCount=data=>data.photoOverrides.length+data.wildlifeRecords.length+data.wildlifeNotes.length+data.hiddenAttractions.length+(data.refugeVisits||[]).length;
+export const personalBackupCount=data=>data.photoOverrides.length+data.wildlifeRecords.length+data.wildlifeNotes.length+data.hiddenAttractions.length+(data.refugeVisits||[]).length+(data.quizProgress||[]).length+(data.quizScores||[]).length;

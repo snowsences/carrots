@@ -3,6 +3,9 @@ import {all,get,put,remove} from './storage.js';
 import {localDateKey} from './navigation.js';
 const PREFIX='glauco-trip-', IMAGE_LIMIT=8*1024*1024, TRIP_LIMIT=300*1024*1024;
 const fatal=message=>Object.assign(new Error(message),{fatal:true});
+// One unusable photo is skipped and listed; it never cancels the rest of the download.
+const badPhoto=message=>Object.assign(new Error(message),{skip:true});
+const MAX_FAILED_IN_A_ROW=3;
 
 // Photos in download order: the header and cover, then upcoming and past trip days, or destination places in source order.
 // Within each group the small thumbnails come first so lists look right before the full-size photos arrive.
@@ -17,6 +20,15 @@ export function photoPlan(trip,today=localDateKey()) {
   for(const s of wildlife)for(const p of s.photos)add(p.thumbnailUrl,0);
   for(const s of wildlife)for(const p of s.photos)add(p.url,0);
   return plan;
+}
+// Names of the entries whose photos could not be saved, for showing to the reader.
+export function missingPhotoNames(trip,urls) {
+  const missing=new Set(urls),names=new Set();
+  if(missing.has(trip.headerUrl)||missing.has(trip.coverUrl))names.add('Cover photo');
+  const check=(name,photos)=>{if(photos.some(p=>p&&(missing.has(p.url)||missing.has(p.thumbnailUrl))))names.add(name);};
+  for(const g of trip.glossary||[])check(g.term,[g.photo]);
+  for(const a of [...trip.days.flatMap(day=>day.attractions),...(trip.wildlife?.species||[])])check(a.name,a.photos);
+  return [...names];
 }
 export function weakConnection() {
   const c=globalThis.navigator?.connection;
@@ -33,14 +45,14 @@ async function fetchImage(url,signal,weak) {
     try {
       const response=await fetch(url,{mode:'cors',credentials:'omit',signal:control.signal,cache:'no-cache'});
       if(response.status>=500||response.status===429)throw new Error(`Server busy (${response.status})`);
-      if(!response.ok || !/^image\/(jpeg|png|webp|avif|gif)/i.test(response.headers.get('content-type')||''))throw fatal('An image could not be downloaded. Check the image URL and that its host permits browser downloads.');
-      const tooBig=()=>fatal('An image is larger than 8 MB. Use a smaller image URL in the guidebook file.');
+      if(!response.ok || !/^image\/(jpeg|png|webp|avif|gif)/i.test(response.headers.get('content-type')||''))throw badPhoto('An image could not be downloaded. Check the image URL and that its host permits browser downloads.');
+      const tooBig=()=>badPhoto('An image is larger than 8 MB. Use a smaller image URL in the guidebook file.');
       if(Number(response.headers.get('content-length'))>IMAGE_LIMIT)throw tooBig();
       const reader=response.body.getReader(),chunks=[];let length=0;
       try{while(true){const {value,done}=await reader.read();if(done)break;length+=value.byteLength;if(length>IMAGE_LIMIT){await reader.cancel();throw tooBig();}chunks.push(value);}}finally{reader.releaseLock();}
       return new Blob(chunks,{type:response.headers.get('content-type').split(';')[0]});
     } catch(error) {
-      if(signal.aborted||error.fatal)throw error;
+      if(signal.aborted||error.skip)throw error;
       last=error;
     } finally {clearTimeout(timer);signal.removeEventListener('abort',forward);}
     if(attempt<2)await wait(attempt?3000:1000,signal);
@@ -52,23 +64,36 @@ export async function downloadTrip(entry,progress,signal,{resume=null,today=loca
   const plan=photoPlan(entry.trip,today),weak=weakConnection(),checkpoint=await get('downloadJobs',entry.id);if(checkpoint?.revision===entry.revision&&(checkpoint.photoRevision||0)===photoRevision)resume=checkpoint;else if(checkpoint){await caches.delete(checkpoint.cacheName);await remove('downloadJobs',entry.id);}
   const reuse=Boolean(resume?.cacheName&&resume.revision===entry.revision&&(resume.photoRevision||0)===photoRevision&&await caches.has(resume.cacheName));
   const cacheName=reuse?resume.cacheName:`${PREFIX}${entry.id}-${uid()}`;
-  const cache=await caches.open(cacheName);let imageBytes=0,saved=0,interrupted=false;await put('downloadJobs',{id:entry.id,revision:entry.revision,photoRevision,cacheName});
+  const cache=await caches.open(cacheName);let imageBytes=0,saved=0,interrupted=false,lastError=null,unreachable=[];const missing=[];await put('downloadJobs',{id:entry.id,revision:entry.revision,photoRevision,cacheName});
   try {
     for(let i=0;i<plan.length;i++) {
       signal.throwIfAborted();progress({completed:i,total:plan.length,bytes:imageBytes,day:plan[i].day,weak});
       const hit=reuse?await cache.match(plan[i].url):null;
       if(hit){imageBytes+=Number(hit.headers.get('content-length'))||0;saved++;continue;}
       let blob;
-      try{blob=await fetchImage(plan[i].url,signal,weak);}
-      catch(error){if(error.network&&saved>0){interrupted=true;break;}throw error;}
+      try{
+        blob=await fetchImage(plan[i].url,signal,weak);
+        // Decoding validates image bytes before declaring the photo saved.
+        let bitmap;try{bitmap=await createImageBitmap(blob);}catch{throw badPhoto('An image could not be read.');}
+        const tooLarge=bitmap.width*bitmap.height>50000000;bitmap.close();if(tooLarge)throw badPhoto('An image has excessive dimensions. Use a smaller image URL.');
+      }catch(error){
+        if(signal.aborted)throw error;
+        if(error.skip){missing.push(plan[i].url);continue;}
+        if(!error.network)throw error;
+        // One unreachable photo is skipped; several in a row mean the connection is gone.
+        lastError=error;unreachable.push(plan[i].url);
+        if(globalThis.navigator?.onLine===false||unreachable.length>=MAX_FAILED_IN_A_ROW){interrupted=true;break;}
+        continue;
+      }
+      missing.push(...unreachable);unreachable=[];
       imageBytes+=blob.size;if(imageBytes>TRIP_LIMIT)throw fatal('This trip exceeds the 300 MB download limit.');
-      // Decoding validates image bytes before declaring the trip ready.
-      const bitmap=await createImageBitmap(blob);const tooLarge=bitmap.width*bitmap.height>50000000;bitmap.close();if(tooLarge)throw fatal('An image has excessive dimensions. Use a smaller image URL.');
       await cache.put(plan[i].url,new Response(blob,{headers:{'Content-Type':blob.type,'Content-Length':String(blob.size)}}));saved++;
     }
     signal.throwIfAborted();
+    if(!saved&&unreachable.length)throw lastError;
+    if(!interrupted)missing.push(...unreachable);
     const previous=(await all('downloads')).find(d=>d.id===entry.id);
-    const download={id:entry.id,name:entry.meta.name,revision:entry.revision,photoRevision,photoPlanVersion:2,cacheName,bytes:imageBytes+bytes(entry.trip),imageBytes,imageCount:saved,photoTotal:plan.length,partial:interrupted,downloadedAt:Date.now(),trip:entry.trip};
+    const download={id:entry.id,name:entry.meta.name,revision:entry.revision,photoRevision,photoPlanVersion:2,cacheName,bytes:imageBytes+bytes(entry.trip),imageBytes,imageCount:saved,photoTotal:plan.length,partial:interrupted,missing,downloadedAt:Date.now(),trip:entry.trip};
     await put('downloads',download);await remove('downloadJobs',entry.id);
     if(previous?.cacheName&&previous.cacheName!==cacheName)await caches.delete(previous.cacheName);
     progress({completed:saved,total:plan.length,bytes:download.bytes,done:true,partial:interrupted});
