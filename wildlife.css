@@ -30,3 +30,21 @@
 .wildlife-note-editor-host:empty{display:none}.wildlife-note-form{display:grid;gap:14px;padding:16px;background:var(--bg);border-radius:4px}.field-label{display:grid;gap:7px;font-weight:500}.field-label :is(input,textarea){width:100%}.field-label textarea{min-height:120px;resize:vertical}.wildlife-note-form-actions{display:flex;justify-content:flex-end;gap:8px}.wildlife-note-preview{display:grid;gap:8px}.wildlife-note-preview:empty{display:none}.wildlife-note-preview-photo,.wildlife-note-photo{display:block;width:100%;padding:0;border:0;background:var(--raised)}.wildlife-note-preview-photo{border-radius:4px;overflow:hidden}.wildlife-note-preview-photo img,.wildlife-note-photo img{display:block;width:100%;height:auto;max-height:540px;object-fit:contain}
 .wildlife-note-timeline{display:grid;gap:16px}.wildlife-note{overflow:hidden;background:var(--bg);border-radius:4px;box-shadow:var(--shadow)}.wildlife-note-body{padding:14px 16px}.wildlife-note-body time{display:block;font-family:Playfair,Georgia,serif;font-size:15px;color:var(--muted);margin-bottom:6px}.wildlife-note-body p{white-space:pre-line;margin-bottom:12px;color:var(--ink)}.wildlife-note-actions{display:flex;gap:14px}.text-action{padding:0;border:0;background:none;color:var(--link);font:400 14px/1.5 Figtree,sans-serif;text-decoration:underline}.text-action.danger{color:var(--danger)}.wildlife-notes-empty{padding:22px;text-align:center;background:var(--bg);border-radius:4px}.wildlife-notes-empty p{margin-bottom:4px}
 @media(max-width:680px){body.wildlife-pair-view .app{display:flex;flex-direction:column}.wildlife-pair-view .wildlife-landing-pair{flex:1;height:auto}.wildlife-note-form-actions .button{flex:1}.wildlife-journal-heading{align-items:stretch;flex-direction:column}.wildlife-journal-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.wildlife-journal-stat:first-child{grid-column:1/-1}.wildlife-inbox>.species-notes-heading{align-items:flex-start}.wildlife-inbox>.species-notes-heading>div{min-width:0}.wildlife-assign{align-items:stretch;flex-direction:column}.wildlife-assign .button{width:100%}}
+
+/* The chosen filter stays readable in every palette. */
+:root .wildlife-areas .button.active,:root .wildlife-areas .button.active:hover,:root .wildlife-more-filters .button.active,:root .wildlife-more-filters .button.active:hover{background:var(--ink);color:var(--bg)}
+
+/* Compact species rows */
+.species-list-heading{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:16px}.species-list-heading :is(h1,.segmented){margin:0}.species-view{flex:none}.species-view button{padding:7px 12px;min-height:38px;font-size:15px}
+.species-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr));gap:4px 20px}
+.species-row{display:flex;align-items:center;gap:8px;min-width:0;border-bottom:1px solid var(--line)}
+.species-row>a{display:flex;flex:1;align-items:center;gap:14px;min-width:0;padding:6px 0;color:inherit;text-decoration:none}
+.species-row :is(img,.placeholder){flex:none;width:64px;height:64px;min-height:0;object-fit:cover;border-radius:4px}
+.species-row-text{display:grid;gap:2px;min-width:0}.species-row-text strong{font:700 17px/1.25 Playfair,Georgia,serif}.species-row-text i{overflow:hidden;color:var(--muted);font-size:14px;line-height:1.3;text-overflow:ellipsis;white-space:nowrap}
+.species-row .wildlife-quick-seen{position:static;flex:none;width:44px;height:44px;border:0;background:none;box-shadow:none;backdrop-filter:none}.species-row-seen{flex:none;padding-right:6px;color:var(--good);font-size:14px;font-weight:500}
+
+/* Seen status and note shortcut above the identification notes */
+.species-seen-bar{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;margin:16px 0 4px}.species-seen-actions{display:flex;gap:8px;margin-left:auto}.species-seen-bar .species-unsee{margin:0}.species-seen-bar .button.primary{color:var(--accent-ink)}
+.wildlife-detail .species-seen-host+.wildlife-status{margin:12px 0 0;color:var(--muted)}.wildlife-detail .species-seen-host~.identification{margin-top:18px}
+.wildlife-detail .species-journal{margin-top:32px;scroll-margin-top:calc(60px + env(safe-area-inset-top,0px))}
+.wildlife-journal-overview h2{font-size:24px}

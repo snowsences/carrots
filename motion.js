@@ -113,6 +113,9 @@ export function syncPill() {
   if (!pill) { pill = document.createElement('span'); pill.className = 'nav-pill'; pill.setAttribute('aria-hidden', 'true'); nav.prepend(pill); nav.classList.add('has-pill'); }
   pill.style.cssText = `width:${tab.offsetWidth}px;height:${tab.offsetHeight}px;transform:translate(${tab.offsetLeft}px,${tab.offsetTop}px)`;
 }
+// Moves the page without the tab bar treating it as the reader scrolling down.
+let jumping=false;
+export function jumpTo(y) { jumping = true; scrollTo(0, y); showChrome(); requestAnimationFrame(() => requestAnimationFrame(() => { jumping = false; })); }
 function showChrome() { document.body.classList.remove('chrome-hidden'); }
 export function initTabBar() {
   addEventListener('resize', syncPill);
@@ -124,7 +127,7 @@ export function initTabBar() {
     requestAnimationFrame(() => {
       queued = false;
       const y = Math.max(0, scrollY), dy = y - last, atEnd = innerHeight + y >= document.documentElement.scrollHeight - 8;
-      if (document.body.classList.contains('settings-view')) { showChrome(); last = y; return; }
+      if (document.body.classList.contains('settings-view') || jumping) { showChrome(); last = y; return; }
       if (y < 64 || atEnd || dy < -6) showChrome(); else if (dy > 8) document.body.classList.add('chrome-hidden');
       if (Math.abs(dy) >= 6) last = y;
     });

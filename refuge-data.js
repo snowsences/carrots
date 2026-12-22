@@ -50,6 +50,12 @@ export function seasonalHint(species,month){
  if(species.group==='Birds'&&spring&&/swallow|warbler/.test(name))return 'Spring migration season: watch for arriving birds.';
  const level=refugeBirdLevel(species,month);return level===4?'Common at the refuge this season (June 2026 checklist).':level===2?'Recorded at the refuge this season (June 2026 checklist).':'';
 }
+// Splits recommendations into the few worth explaining and the many that are simply expected this season.
+const GENERAL_HINT=/\(June 2026 checklist\)\.$/;
+export function refugeLookFor(recommendations){
+ const general=r=>!r.personal&&!r.stats.great&&GENERAL_HINT.test(r.hint);
+ return {notable:recommendations.filter(r=>!general(r)).slice(0,5),expected:recommendations.filter(general).slice(0,9).map(r=>({...r,tag:r.hint.startsWith('Common')?'Common':'Recorded'}))};
+}
 export function refugeRecommendations(species,visits,month){return refugeSpecies(species,visits).map(s=>{const stats=monthlyObservations(visits,s.id)[month-1],hint=seasonalHint(s,month),personal=stats.completeObserved>=2&&stats.eligible>=3&&stats.rate>=0.3;return {species:s,stats,hint,personal,score:(personal?4+stats.rate:0)+(stats.great?Math.min(3,stats.great)*(stats.qualityScore||0)/GREAT_SIGHTING_WEIGHT:0)+(hint?2:0)+(refugeOccurrence(s,month)?.tier==='rare'?0:(refugeBirdLevel(s,month)||0)/4)+(/sandhill crane|tundra swan/i.test(s.name)&&hint?1:0)};}).filter(r=>r.score>0&&(refugeOccurrence(r.species,month)?.tier!=='rare'||r.stats.observed>0)).sort((a,b)=>b.score-a.score||a.species.name.localeCompare(b.species.name));}
 
 // Earlier releases stored outings separately. Only explicitly refuge-labelled outings

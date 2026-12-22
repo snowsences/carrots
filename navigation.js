@@ -57,3 +57,10 @@ export function settingsGuideDate(meta){
  if(/\biceland\b/.test(identity))return '2029-06-30';
  return ''; // An unmatched undated guide must not be assigned an invented year.
 }
+
+// Where each day of a trip in progress sits relative to today. Upcoming and finished trips have no markers.
+export function dayStatus(trip,day,today=localDateKey()) {
+ if(['destination','wildlife'].includes(trip.guideType)||!day.date||today<trip.startDate||today>trip.endDate)return '';
+ return day.date===today?'today':day.date<today?'past':'';
+}
+export const plural=(count,one,many=one+'s')=>`${count} ${count===1?one:many}`;

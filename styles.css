@@ -369,3 +369,25 @@ h1,h2,h3{font-family:Playfair,Georgia,serif;font-weight:700;font-optical-sizing:
 :root[data-theme=light][data-trip-palette=sichuan-yunnan] .trip-hero-copy{color:#fff}
 :root[data-theme=light][data-trip-palette=sichuan-yunnan] .photo-dialog{background:#000;color:#fff}
 
+
+/* Guide name doubles as the guide switcher */
+.guide-switcher{display:inline-flex;align-items:center;gap:8px;max-width:100%;padding:0;border:0;background:none;color:inherit;font:inherit;letter-spacing:inherit;text-align:left}.guide-switcher svg{flex:none;width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;opacity:.8}
+.guide-title{margin-bottom:18px}
+.guide-dialog{max-width:520px}.guide-dialog .dialog-heading{align-items:center;margin-bottom:14px}.guide-dialog h2{margin:0}.guide-dialog .trip-menu{box-shadow:none;background:none;border-radius:0}
+
+/* Days of a trip in progress */
+.trip-day-card.is-past>*{opacity:.5}
+.trip-day-card.is-today{position:relative;scroll-margin-top:calc(16px + env(safe-area-inset-top,0px))}
+.trip-day-card.is-today::before{content:"";position:absolute;z-index:1;inset:0 auto 0 0;width:4px;background:var(--accent)}
+.today-tag{display:inline-block;margin-right:8px;padding:2px 8px;border-radius:999px;background:var(--accent);color:var(--accent-ink);font:600 12px/1.5 Figtree,sans-serif;vertical-align:1px}
+@media(max-width:900px){
+ .today-shortcut{min-height:44px;max-height:44px;padding:0 14px;gap:10px}.today-shortcut strong{flex:none;font-size:15px}.today-shortcut>span{flex:1;overflow:hidden;color:var(--muted);font-size:15px;text-overflow:ellipsis;white-space:nowrap}
+ .has-today-shortcut .app{padding-bottom:calc(var(--tabbar-height) + 78px)}.has-today-shortcut .toast{bottom:calc(var(--tabbar-height) + 62px)}
+}
+
+/* Settings: four groups of rows */
+.settings-grid{align-items:start}.settings-grid>.panel>h2{margin-bottom:6px}
+.settings-row{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px 16px;padding:14px 0}.settings-row+.settings-row{border-top:1px solid var(--line)}.settings-row:last-child{padding-bottom:0}
+.settings-row>div:first-child{flex:1 1 170px;min-width:0}.settings-row h3{margin:0;font:500 17px/1.35 Figtree,sans-serif;overflow-wrap:anywhere}.settings-row p{margin:2px 0 0}
+.settings-row .segmented{margin:0}.settings-guide{display:block}.settings-guide .toolbar{margin-top:14px;gap:8px}.settings-row .toolbar .button{min-height:42px;padding:8px 14px;font-size:15px}
+.settings-conflicts:empty{display:none}.settings-conflicts{margin-bottom:20px}
