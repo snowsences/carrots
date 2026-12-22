@@ -23,6 +23,34 @@ export const refugeBirdLevel=(s,month)=>({C:4,U:2,O:2,R:1,A:1,'-':0})[refugeBird
 export const refugeBirdDescription=(s,month)=>({C:'Common',U:'Uncommon',O:'Occasional',R:'Rare',A:'Accidental','-':'No seasonal listing'})[refugeBirdCode(s,month)]||'';
 export const refugeObservedIds=visits=>new Set(visits.flatMap(v=>v.sightings.map(s=>s.speciesId)));
 export function refugeSpecies(species,visits=[]){const seen=refugeObservedIds(visits);return species.filter(s=>(s.kind===undefined||s.kind==='fauna')&&(refugeOccurrence(s,1)||seen.has(s.id)));}
-export function refugeChecklistTier(s,month,seen){const occurrence=refugeOccurrence(s,month);return seen.has(s.id)?(occurrence?.tier==='rare'||!occurrence?'personal':occurrence.tier):occurrence?.tier||null;}
 export const refugeTierRank=tier=>({common:4,uncommon:3,personal:2,seasonal:1,rare:0})[tier]??-1;
 export const refugeCatalogSize={birds:birds.size,otherNames:other.size};
+
+// ---- the visit checklist: only what is likely this month; search reaches everything else ----
+// Mammals and others regularly noticed from the auto tour and trails, by months (editorial estimates, like the tiers above).
+const YEAR=[1,2,3,4,5,6,7,8,9,10,11,12],WARM=[4,5,6,7,8,9];
+const regularOthers=new Map([["black-tailed deer|columbian black-tailed deer|mule deer",YEAR],["coyote",YEAR],["nutria|coypu",YEAR],["raccoon|common raccoon|north american raccoon",YEAR],["river otter|north american river otter",YEAR],["painted turtle|western painted turtle",WARM],["common garter snake|red-spotted garter snake|red-spotted common garter snake",WARM],["bullfrog|american bullfrog",WARM]].flatMap(([list,months])=>list.split('|').map(name=>[key(name),months])));
+const nearMonth=(a,b)=>Math.min((a-b+12)%12,(b-a+12)%12)<=1;
+const visitsWith=(visits,id)=>visits.filter(v=>v.sightings.some(s=>s.speciesId===id));
+export function refugeLikely(s,month,visits=[]){
+ if(s.kind!==undefined&&s.kind!=='fauna')return false;
+ const occurrence=refugeOccurrence(s,month);if(occurrence?.code==='C')return true;
+ if(names(s).some(name=>regularOthers.get(name)?.includes(month)))return true;
+ // Something logged before stays on the list while it is in season, or around the time of year it was seen.
+ const logged=visitsWith(visits,s.id);return logged.length>0&&(['common','uncommon'].includes(occurrence?.tier)||logged.some(v=>nearMonth(Number(v.date.slice(5,7)),month)));
+}
+const KINDS=[
+ ['Waterfowl',/\b(goose|brant|swan|duck|teal|shoveler|gadwall|wigeon|mallard|pintail|canvasback|redhead|scaup|scoter|bufflehead|goldeneye|merganser|grebe|coot|loon|cormorant|pelican)\b/],
+ ['Raptors',/\b(hawk|goshawk|eagle|harrier|falcon|kestrel|merlin|osprey|owl|kite|vulture)\b/],
+ ['Cranes, herons & shorebirds',/\b(crane|heron|egret|bittern|ibis|rail|sora|stilt|avocet|plover|killdeer|whimbrel|curlew|knot|ruff|sandpiper|sanderling|dunlin|dowitcher|snipe|yellowlegs|willet|phalarope|gull|tern)\b/],
+];
+const OTHER_BIRDS='Songbirds & others',OTHER_ANIMALS='Mammals & others';
+export function refugeGroup(s){if(s.group!=='Birds'&&!birdCodes(s))return OTHER_ANIMALS;const name=key(s.name);return KINDS.find(([,pattern])=>pattern.test(name))?.[0]||OTHER_BIRDS;}
+export function refugeChecklist(catalog,visits,month){
+ const count=new Map();for(const v of visits)for(const s of v.sightings)count.set(s.speciesId,(count.get(s.speciesId)||0)+1);
+ const often=(a,b)=>(count.get(b.id)||0)-(count.get(a.id)||0)||a.name.localeCompare(b.name);
+ const likely=catalog.filter(s=>refugeLikely(s,month,visits)).sort(often),regulars=likely.filter(s=>count.get(s.id)>=2).slice(0,12),rest=likely.filter(s=>!regulars.includes(s));
+ return [['Your regulars',regulars],...[...KINDS.map(([label])=>label),OTHER_BIRDS,OTHER_ANIMALS].map(label=>[label,rest.filter(s=>refugeGroup(s)===label)])].filter(([,species])=>species.length).map(([label,species])=>({label,species}));
+}
+// How a search result outside the usual list is described.
+export function refugeRarity(s,month){const tier=refugeOccurrence(s,month)?.tier;return tier===undefined?'Not on refuge list':tier==='rare'?'Rare here':tier==='seasonal'?'Rare this month':tier==='uncommon'?'Uncommon':'';}

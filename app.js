@@ -1,5 +1,5 @@
 import {renderRefuge,refugeHref} from './refuge.js';
-import {refugeGuide,normalizeRefugeVisit,guideVisits,legacyRefugeVisits} from './refuge-data.js';
+import {refugeGuide,normalizeRefugeVisit,guideVisits,visitOn,legacyRefugeVisits} from './refuge-data.js';
 import {renderWildlifeView,clearWildlifeBrowsing} from './wildlife.js';
 import {renderGamesView,clearGameSessions,setGameUser,quizRecords,restoreQuizRecords} from './games.js';
 import {foldText,changedFields,sameValue,importQualityReport,preserveSpeciesIds,revisionDiff} from './reliability.js';
@@ -93,12 +93,17 @@ function guideOptions(entries,pick){
 }
 // Tapping a guide's name opens the list of guides from any guide's home screen.
 function guideSwitcher(label){return h('button',{type:'button',class:'guide-switcher',onclick:openGuideSwitcher},h('span',{},label),icon('down'));}
-function openGuideSwitcher(){$('guideList').replaceChildren(...guideOptions(orderedTrips(state.entries.values()),switchGuide));showDialog($('guideDialog'));$('guideList').querySelector('.selected')?.scrollIntoView({block:'center'});}
+function openGuideSwitcher(){
+ const refuge=[...state.entries.values()].find(e=>!e.archived&&refugeGuide(e.meta)),shortcut=refuge?h('button',{type:'button',class:'button guide-shortcut',onclick:()=>leaveGuideList(refuge.id,refugeHref(refuge.id,'new'))},visitOn(guideVisits(state.refugeVisits,refuge.id),localDateKey())?'Continue today’s refuge visit':'Log a refuge visit'):null;
+ $('guideList').replaceChildren(...[shortcut,...guideOptions(orderedTrips(state.entries.values()),switchGuide)].filter(Boolean));showDialog($('guideDialog'));$('guideList').querySelector('.selected')?.scrollIntoView({block:'center'});}
 function switchGuide(id){
  if(!state.entries.has(id)||id===state.selectedId){$('guideDialog').close();return;}
+ leaveGuideList(id,tripHref(id));
+}
+function leaveGuideList(id,href){
  state.selectedId=id;state.selectionExplicit=true;selectorSignature='';scrolls.clear();
  // Replaces the dialog's own history step, so Back returns to the previous guide in one press.
- location.replace(tripHref(id));$('guideDialog').close();
+ location.replace(href);$('guideDialog').close();
 }
 function refreshSelector(){
  selectDefault();const select=$('tripSelect');$('tripSelector').classList.toggle('hidden',!state.user||route().kind!=='settings');
@@ -155,7 +160,7 @@ function tripDateRange(start,end){
  return `${month(startMonth)} ${startDay}, ${startYear} - ${month(endMonth)} ${endDay}, ${endYear}`;
 }
 function visibleEntry(id){return state.entries.get(id);}
-async function ensureTrip(entry){if(!navigator.onLine){const d=state.downloads.get(entry.id);if(d)return d.trip;if(state.outbox.has(entry.id)&&entry.trip)return entry.trip;throw new Error('Download this guide while online to read it without a connection.');}if(entry.trip)return entry.trip;const epoch=state.epoch,revision=entry.revision;const trip=await cloud.readRemote({...entry.meta,revision});if(epoch!==state.epoch||!state.user||state.entries.get(entry.id)?.revision!==revision)throw new Error('The guide changed. Open it again.');entry.trip=trip;return trip;}
+async function ensureTrip(entry){if(!navigator.onLine){const d=state.downloads.get(entry.id);if(d)return d.trip;if(entry.trip)return entry.trip;throw new Error('Download this guide while online to read it without a connection.');}if(entry.trip)return entry.trip;const epoch=state.epoch,revision=entry.revision;const trip=await cloud.readRemote({...entry.meta,revision});if(epoch!==state.epoch||!state.user||state.entries.get(entry.id)?.revision!==revision)throw new Error('The guide changed. Open it again.');entry.trip=trip;return trip;}
 // Synced changes from elsewhere must not redraw the page under someone who is typing. The redraw waits until they finish.
 let redrawWaiting=false;
 function busyOnPage(){const active=document.activeElement;return busyPhoto||Boolean(document.querySelector('dialog[open]')||main.querySelector('.wildlife-note-form,.refuge-save')||(main.contains(active)&&active.matches('input,textarea,select'))||[...main.querySelectorAll('input[type=search]')].some(field=>field.id!=='wildlifeSearch'&&field.value));}
@@ -183,7 +188,7 @@ async function renderRoute(){
  if(r.kind==='customs')renderCustoms(entry,trip);
  else if(r.kind==='wildlife')renderWildlife(entry,trip);
  else if(r.kind==='games')renderGames(entry,trip);
- else if(r.kind==='refuge')renderRefuge(entry,trip,r,{h,link,image,main,back,ask,dateLabel,visits:state.refugeVisits,uid,importLegacy:async()=>{if(!navigator.onLine)throw Error('Connect to check for earlier visits.');const [outings,sightings]=await Promise.all([cloud.listWildlife('wildlifeOutings'),cloud.listWildlife('wildlifeSightings')]);const candidates=legacyRefugeVisits(outings,sightings,entry.id,trip.wildlife?.species||[]).filter(v=>!state.refugeVisits.has(v.id));if(!candidates.length)return 0;if(!await ask('Import earlier refuge visits?',`Found ${candidates.length} older visits explicitly located at the refuge. Existing records will not be overwritten.`,'Import'))return 0;for(const v of candidates){if(!state.refugeVisits.has(v.id))await changeWildlife('visits','set',v,null);}return candidates.length;},save:(value,base)=>changeWildlife('visits','set',normalizeRefugeVisit(value),base),remove:value=>changeWildlife('visits','delete',value.id,value),upload:async(id,files)=>{if(!navigator.onLine)throw Error('Connect to attach photos.');const token=await cloud.authToken(),result=[];for(const file of files){const p=await uploadAttractionPhoto(file,{tripId:entry.id,attractionId:'refuge_'+id+'_'+uid()},token);result.push({url:p.url,thumbnailUrl:p.thumbnailUrl,publicId:p.publicId});}return result;},showPhotos:(photos,index,name)=>{photoContext=null;photoList=photos.map(p=>({...p,alt:name}));photoIndex=index;showPhoto();showDialog($('photoDialog'));}});
+ else if(r.kind==='refuge')renderRefuge(entry,trip,r,{h,link,image,main,back,ask,dateLabel,visits:state.refugeVisits,uid,importLegacy:async()=>{if(!navigator.onLine)throw Error('Connect to check for earlier visits.');const [outings,sightings]=await Promise.all([cloud.listWildlife('wildlifeOutings'),cloud.listWildlife('wildlifeSightings')]);const candidates=legacyRefugeVisits(outings,sightings,entry.id,trip.wildlife?.species||[]).filter(v=>!state.refugeVisits.has(v.id));if(!candidates.length)return 0;if(!await ask('Import earlier refuge visits?',`Found ${candidates.length} older visits explicitly located at the refuge. Existing records will not be overwritten.`,'Import'))return 0;for(const v of candidates){if(!state.refugeVisits.has(v.id))await changeWildlife('visits','set',v,null);}return candidates.length;},save:value=>changeWildlife('visits','set',normalizeRefugeVisit(value)),remove:value=>changeWildlife('visits','delete',value.id,state.refugeVisits.get(value.id)||value),upload:async(id,files)=>{if(!navigator.onLine)throw Error('Connect to attach photos.');const token=await cloud.authToken(),result=[];for(const file of files){const p=await uploadAttractionPhoto(file,{tripId:entry.id,attractionId:'refuge_'+id+'_'+uid()},token);result.push({url:p.url,thumbnailUrl:p.thumbnailUrl,publicId:p.publicId});}return result;},showPhotos:(photos,index,name)=>{photoContext=null;photoList=photos.map(p=>({...p,alt:name}));photoIndex=index;showPhoto();showDialog($('photoDialog'));}});
  else if(r.kind==='timeline')renderTimeline(entry,trip);
  else if(r.kind==='trip')renderTrip(entry,trip);
  else {const day=trip.days.find(d=>d.id===r.day),destination=trip.guideType==='destination';if(!day){main.replaceChildren(back(destination?'Guide':'Trip',tripHref(entry.id)),empty(destination?'Place not found':'Day not found',destination?'Choose another place from the guide.':'Choose another day from the trip.'));return;}if(r.kind==='day')renderDay(entry,trip,day);else{const a=day.attractions.find(a=>a.id===r.attraction);if(a)renderAttraction(entry,trip,day,a,keepComparisons);else main.replaceChildren(back(destination?'Place':'Day',dayHref(entry.id,day.id)),empty('Attraction not found',destination?'Choose another attraction from this place.':'Choose another attraction from this day.'));}}
@@ -404,7 +409,7 @@ function renderSettings(){
   row('Personal data backup',h('p',{class:'small'},'Sightings, notes, refuge visits, hidden attractions, quiz progress and your photos.'),button('Export / Import',openPersonalBackup)));
  const app=h('section',{class:'panel'},h('h2',{},'App'),
   row('Appearance',isItalyEgyptJordanGuide(entry?.meta)?h('p',{class:'small'},'Italy, Luxor & Petra always uses its dark colors.'):null,h('div',{class:'segmented'},...['light','dark'].map(t=>h('button',{type:'button',class:t===preferredTheme?'active':'','aria-pressed':t===preferredTheme,onclick:()=>{applyTheme(t);renderSettings();}},t==='light'?'Light':'Dark')))),
-  row('Version 3.10.0',null,link('Setup guide','setup.html',{class:'button'})));
+  row('Version 3.11.0',null,link('Setup guide','setup.html',{class:'button'})));
  main.replaceChildren(h('div',{id:'conflicts',class:'settings-conflicts'}),h('div',{class:'settings-grid'},guides,downloads,account,app));patchDownloads();patchConflicts();
 }
 function patchDownloads(){const list=$('downloadList');if(!list)return;list.replaceChildren();const existing=new Set(),rows=new Map();const rowFor=id=>{if(!rows.has(id))rows.set(id,{id,meta:state.entries.get(id)?.meta||state.downloads.get(id)?.trip||state.downloads.get(id)||{},nodes:[]});return rows.get(id);};for(const d of state.downloads.values()){existing.add(d.id);const e=state.entries.get(d.id),current=e&&e.revision===d.revision&&(d.photoRevision||0)===guideAssetRevision(d.id)&&d.photoPlanVersion===2,partial=d.partial&&current;rowFor(d.id).nodes.push(h('div',{class:'download-row',id:`download-${d.id}`},h('div',{},h('h3',{},displayTripName(d)),h('p',{},`${sizeLabel(d.bytes)} · ${d.partial?`${d.imageCount} of ${d.photoTotal} photos`:`${d.imageCount} images`} · Saved ${dateLabel(new Date(d.downloadedAt).toISOString().slice(0,10))}`),partial?h('p',{class:'status warning'},'Partly saved. Continue when your connection is better.'):null,current&&d.missing?.length?h('p',{class:'small'},`Photos not saved: ${missingPhotoNames(d.trip,d.missing).join(', ')}`):null,e&&!current?h('p',{class:'status warning'},'A newer guide or replacement photo is available'):null),h('div',{class:'toolbar'},partial?button('Continue',()=>startDownload(d.id,true),true):current&&d.missing?.length?button('Retry missing photos',()=>startDownload(d.id,true)):e?button('Update',()=>startDownload(d.id,true)):null,button('Remove',()=>removeDownload(d.id)))));}
@@ -490,7 +495,7 @@ try{applyTheme(localStorage.getItem('glauco-theme')||'dark');}catch{applyTheme('
 try{localStorage.removeItem('glauco-style');}catch{}
 window.addEventListener('online',()=>{status('Reconnecting…');if(state.user){cloud.setNetwork(true).then(()=>{flush();flushWildlife();flushHidden();}).catch(()=>status('Sync unavailable'));}checkRelease();});window.addEventListener('offline',()=>{status('Offline · saved guidebooks');if(state.user)cloud.setNetwork(false).catch(()=>{});});
 let installPrompt;window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installPrompt=e;let dismissed=false;try{dismissed=localStorage.getItem('glauco-install-dismissed')==='1';}catch{}if(!dismissed)$('installBanner').classList.remove('hidden');});$('installApp').onclick=async()=>{if(!installPrompt)return;await installPrompt.prompt();installPrompt=null;$('installBanner').classList.add('hidden');};$('dismissInstall').onclick=()=>{$('installBanner').classList.add('hidden');try{localStorage.setItem('glauco-install-dismissed','1');}catch{}};
-let registration,newRelease=false;const RELEASE='3.10.0';
+let registration,newRelease=false;const RELEASE='3.11.0';
 const showRelease=()=>{newRelease=true;$('releaseBanner').classList.remove('hidden');};
 async function checkRelease(){
  if(!navigator.onLine)return;

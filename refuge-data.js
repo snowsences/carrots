@@ -22,6 +22,13 @@ export const visitsForSpecies=(visits,speciesId)=>visits.filter(v=>v.sightings.s
 export const GREAT_SIGHTING_WEIGHT=3;
 export const sightingWeight=s=>s?.great===true?GREAT_SIGHTING_WEIGHT:1;
 export const greatSightings=v=>v.sightings.filter(s=>s.great===true).length;
+export const visitOn=(visits,date)=>visits.find(v=>v.date===date)||null;
+// What a visit added: great sightings, species never logged on an earlier visit, and the rest.
+export function visitRecap(visit,visits){
+ const order=v=>v.date+(v.time||'')+String(v.createdAt).padStart(15,'0'),earlier=visits.filter(v=>v.id!==visit.id&&order(v)<order(visit)),known=new Set(earlier.flatMap(v=>v.sightings.map(s=>s.speciesId)));
+ const first=earlier.length?visit.sightings.filter(s=>!known.has(s.speciesId)):[],great=visit.sightings.filter(s=>s.great===true),shown=new Set([...first,...great].map(s=>s.speciesId));
+ return {firstVisit:!earlier.length,first,great:great.filter(s=>!first.includes(s)),others:visit.sightings.filter(s=>!shown.has(s.speciesId)),greatCount:great.length};
+}
 export const refugeVisitScore=v=>v.sightings.reduce((sum,s)=>sum+sightingWeight(s),0);
 // Advance the existing checklist selection without losing counts on promotion.
 export function cycleRefugeSighting(current,species){
@@ -30,9 +37,9 @@ export function cycleRefugeSighting(current,species){
  return {...current,great:true};
 }
 export function monthlyObservations(visits,speciesId){
- return Array.from({length:12},(_,m)=>{const group=visits.filter(v=>Number(v.date.slice(5,7))===m+1),positive=visitsForSpecies(group,speciesId),eligible=group.filter(v=>v.complete),completeObserved=visitsForSpecies(eligible,speciesId).length;const great=positive.filter(v=>v.sightings.some(s=>s.speciesId===speciesId&&s.great===true)).length;
- const informative=eligible.length+positive.filter(v=>!v.complete).length,weighted=positive.length+(GREAT_SIGHTING_WEIGHT-1)*great;
- return {visits:group.length,observed:positive.length,eligible:eligible.length,completeObserved,rate:eligible.length?completeObserved/eligible.length:null,great,weighted,qualityScore:informative?weighted/informative:null};});
+ return Array.from({length:12},(_,m)=>{const group=visits.filter(v=>Number(v.date.slice(5,7))===m+1),positive=visitsForSpecies(group,speciesId),observed=positive.length;const great=positive.filter(v=>v.sightings.some(s=>s.speciesId===speciesId&&s.great===true)).length;
+ const weighted=positive.length+(GREAT_SIGHTING_WEIGHT-1)*great;
+ return {visits:group.length,observed,rate:group.length?observed/group.length:null,great,weighted,qualityScore:group.length?weighted/group.length:null};});
 }
 export function refugeHeatLevel(v){
  const score=v.qualityScore;if(score===null)return 0;
@@ -56,7 +63,7 @@ export function refugeLookFor(recommendations){
  const general=r=>!r.personal&&!r.stats.great&&GENERAL_HINT.test(r.hint);
  return {notable:recommendations.filter(r=>!general(r)).slice(0,5),expected:recommendations.filter(general).slice(0,9).map(r=>({...r,tag:r.hint.startsWith('Common')?'Common':'Recorded'}))};
 }
-export function refugeRecommendations(species,visits,month){return refugeSpecies(species,visits).map(s=>{const stats=monthlyObservations(visits,s.id)[month-1],hint=seasonalHint(s,month),personal=stats.completeObserved>=2&&stats.eligible>=3&&stats.rate>=0.3;return {species:s,stats,hint,personal,score:(personal?4+stats.rate:0)+(stats.great?Math.min(3,stats.great)*(stats.qualityScore||0)/GREAT_SIGHTING_WEIGHT:0)+(hint?2:0)+(refugeOccurrence(s,month)?.tier==='rare'?0:(refugeBirdLevel(s,month)||0)/4)+(/sandhill crane|tundra swan/i.test(s.name)&&hint?1:0)};}).filter(r=>r.score>0&&(refugeOccurrence(r.species,month)?.tier!=='rare'||r.stats.observed>0)).sort((a,b)=>b.score-a.score||a.species.name.localeCompare(b.species.name));}
+export function refugeRecommendations(species,visits,month){return refugeSpecies(species,visits).map(s=>{const stats=monthlyObservations(visits,s.id)[month-1],hint=seasonalHint(s,month),personal=stats.observed>=2&&stats.visits>=3&&stats.rate>=0.3;return {species:s,stats,hint,personal,score:(personal?4+stats.rate:0)+(stats.great?Math.min(3,stats.great)*(stats.qualityScore||0)/GREAT_SIGHTING_WEIGHT:0)+(hint?2:0)+(refugeOccurrence(s,month)?.tier==='rare'?0:(refugeBirdLevel(s,month)||0)/4)+(/sandhill crane|tundra swan/i.test(s.name)&&hint?1:0)};}).filter(r=>r.score>0&&(refugeOccurrence(r.species,month)?.tier!=='rare'||r.stats.observed>0)).sort((a,b)=>b.score-a.score||a.species.name.localeCompare(b.species.name));}
 
 // Earlier releases stored outings separately. Only explicitly refuge-labelled outings
 // are eligible for import; old generic notes are never guessed to be refuge sightings.
